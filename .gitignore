@@ -1,0 +1,11 @@
+# clasp project and login files (contain your script ID / OAuth tokens)
+.clasp.json
+.clasprc.json
+creds.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/

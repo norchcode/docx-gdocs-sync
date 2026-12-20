@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Sans:wght@600;700&display=swap">
+<style>
+  /* Layout: single column dashboard: header, run strip, upload, pairs, then setup panels. */
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --ink: #18202c; --muted: #5d6879; --line: #dde1e8;
+    --accent: #2f4fd6; --accent-ink: #ffffff; --accent-soft: #e8ecfc;
+    --ok: #1d7a4a; --ok-soft: #e3f4ea; --warn: #9a5b00; --warn-soft: #fdf0d9;
+    --bad: #b42335; --bad-soft: #fbe5e8; --idle: #6b7280; --idle-soft: #eef0f3;
+    --f-display: "Instrument Sans", "IBM Plex Sans", system-ui, sans-serif;
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c; --surface: #191f29; --ink: #e7ebf2; --muted: #9aa5b6; --line: #2b3342;
+      --accent: #7f97ff; --accent-ink: #0d1220; --accent-soft: #232c4a;
+      --ok: #5fd096; --ok-soft: #16301f; --warn: #f2b64c; --warn-soft: #33270f;
+      --bad: #ff7d8c; --bad-soft: #3a1a20; --idle: #9aa5b6; --idle-soft: #232a36;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--f-body); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; display: grid; gap: 20px; }
+  h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; }
+  h1 { font-size: 26px; letter-spacing: -0.01em; }
+  h2 { font-size: 16px; }
+  .sub { color: var(--muted); margin: 2px 0 0; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .panel > h2 { margin-bottom: 12px; }
+  .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+  .mono { font-family: var(--f-mono); font-size: 12px; }
+  .muted { color: var(--muted); }
+  button {
+    font: 500 13px var(--f-body); border-radius: 7px; padding: 7px 12px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .55; cursor: progress; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=text], select {
+    width: 100%; font: 13px var(--f-body); padding: 8px 10px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .s-synced, .s-created, .s-on { color: var(--ok); background: var(--ok-soft); }
+  .s-conflict { color: var(--warn); background: var(--warn-soft); }
+  .s-error, .s-source_missing { color: var(--bad); background: var(--bad-soft); }
+  .s-pending, .s-off { color: var(--idle); background: var(--idle-soft); }
+
+  .strip { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .strip > div { flex: 1 1 110px; background: var(--surface); padding: 12px 14px; }
+  .strip b { display: block; font: 600 20px var(--f-display); font-variant-numeric: tabular-nums; }
+
+  .drop { display: block; border: 1.5px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-size: 15px; margin-bottom: 2px; }
+
+  .pairs { display: grid; gap: 10px; }
+  .pair { border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; display: grid; gap: 8px; }
+  .flow { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 10px; align-items: center; }
+  .flow a { color: var(--ink); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+  .flow a:hover { color: var(--accent); text-decoration: underline; }
+  .arrow { color: var(--muted); font-family: var(--f-mono); }
+  .ext { font: 500 10px var(--f-mono); padding: 1px 5px; border-radius: 4px; margin-right: 6px; vertical-align: 1px; border: 1px solid var(--line); color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px; align-items: center; }
+  .history { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 4px; font-size: 12px; }
+  .history div { display: grid; grid-template-columns: 130px minmax(0,1fr); gap: 10px; }
+  .history a { color: var(--accent); }
+  .empty { text-align: center; padding: 26px 10px; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .field { display: grid; gap: 5px; }
+  .field small { color: var(--muted); }
+  details.panel > summary { cursor: pointer; font: 600 16px var(--f-display); list-style: none; display: flex; justify-content: space-between; }
+  details.panel > summary::after { content: "+"; color: var(--muted); }
+  details.panel[open] > summary::after { content: "−"; }
+  details.panel[open] > summary { margin-bottom: 14px; }
+  .radio { display: grid; gap: 6px; }
+  .radio label, .check { display: flex; gap: 8px; align-items: flex-start; }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+  .toast.err { background: var(--bad); color: #fff; }
+  .confirm { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--bad); }
+  @media (max-width: 560px) {
+    .flow { grid-template-columns: 1fr; }
+    .arrow { transform: rotate(90deg); justify-self: start; }
+    .history div { grid-template-columns: 1fr; gap: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Docx Sync</h1>
+      <p class="sub">Word files are the source. Each Google Doc is overwritten in place and keeps its link.</p>
+    </div>
+    <div class="row">
+      <span id="autoChip" class="chip s-off">Auto-sync off</span>
+      <button id="runNow" class="primary">Run sync now</button>
+    </div>
+  </header>
+
+  <section class="strip" aria-label="Last run">
+    <div><span class="label">Last run</span><b id="lrAt">–</b></div>
+    <div><span class="label">Synced</span><b id="lrSynced">–</b></div>
+    <div><span class="label">New docs</span><b id="lrCreated">–</b></div>
+    <div><span class="label">Conflicts</span><b id="lrConf">–</b></div>
+    <div><span class="label">Errors</span><b id="lrErr">–</b></div>
+  </section>
+
+  <section class="panel">
+    <h2>Upload a .docx</h2>
+    <label class="drop" id="drop" for="file">
+      <strong>Drop a .docx here or click to choose</strong>
+      <span class="muted">Same file name as an existing pair: replaces its source and syncs. New name: stored in the watch folder and gets a new Google Doc.</span>
+    </label>
+    <input type="file" id="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+  </section>
+
+  <section class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <h2>Synced pairs <span id="pairCount" class="muted" style="font-weight:500"></span></h2>
+    </div>
+    <div id="pairs" class="pairs"><div class="empty">Loading…</div></div>
+  </section>
+
+  <details class="panel" id="addPanel">
+    <summary>Add a pair manually</summary>
+    <form id="addForm" class="grid2">
+      <div class="field">
+        <label class="label" for="addDocx">.docx in Drive (link or ID)</label>
+        <input type="text" id="addDocx" required placeholder="https://drive.google.com/file/d/…">
+      </div>
+      <div class="field">
+        <label class="label" for="addDoc">Google Doc to overwrite (optional)</label>
+        <input type="text" id="addDoc" placeholder="Leave empty to create a new one">
+        <small>An existing doc gets replaced by the .docx content right away.</small>
+      </div>
+      <div class="field">
+        <label class="label" for="addFolder">Folder for a new Google Doc (optional)</label>
+        <input type="text" id="addFolder" placeholder="Default: same folder as the .docx">
+      </div>
+      <div class="field" style="align-content:end"><button class="primary" type="submit">Add and sync</button></div>
+    </form>
+  </details>
+
+  <details class="panel" id="setPanel">
+    <summary>Settings</summary>
+    <form id="setForm" class="grid2">
+      <div class="field">
+        <label class="label" for="watchFolder">Watch folder</label>
+        <input type="text" id="watchFolder" placeholder="Folder link or ID">
+        <small id="watchName">Every .docx in this folder gets its own Google Doc.</small>
+      </div>
+      <div class="field">
+        <label class="label" for="targetFolder">Folder for new Google Docs</label>
+        <input type="text" id="targetFolder" placeholder="Default: the watch folder">
+        <small id="targetName"></small>
+      </div>
+      <div class="field">
+        <span class="label">If the Google Doc was edited directly</span>
+        <div class="radio">
+          <label><input type="radio" name="policy" value="backup"> <span>Save a copy of the Google Doc, then overwrite <span class="muted">(recommended)</span></span></label>
+          <label><input type="radio" name="policy" value="overwrite"> <span>Overwrite without a copy</span></label>
+          <label><input type="radio" name="policy" value="skip"> <span>Skip and notify me</span></label>
+        </div>
+      </div>
+      <div class="field">
+        <span class="label">Options</span>
+        <label class="check"><input type="checkbox" id="syncTitle"> <span>Rename the Google Doc to match the .docx name</span></label>
+        <label class="check"><input type="checkbox" id="emailOnIssue"> <span>Email me about conflicts and errors</span></label>
+      </div>
+      <div class="field">
+        <span class="label">Auto-sync</span>
+        <label class="check"><input type="checkbox" id="autoOn"> <span>Check for changes automatically</span></label>
+        <select id="interval" aria-label="Interval">
+          <option value="1">Every minute</option>
+          <option value="5">Every 5 minutes</option>
+          <option value="10">Every 10 minutes</option>
+          <option value="15">Every 15 minutes</option>
+          <option value="30">Every 30 minutes</option>
+        </select>
+      </div>
+      <div class="field" style="align-content:end"><button class="primary" type="submit">Save settings</button></div>
+    </form>
+  </details>
+</div>
+<div id="toast" class="toast" hidden role="status"></div>
+
+<script>
+const STATUS = {
+  synced: 'Synced', created: 'Created', conflict: 'Conflict', error: 'Error',
+  source_missing: 'Source missing', pending: 'Pending'
+};
+const ACTIONS = {
+  created: 'Created', synced: 'Synced', forced: 'Force synced', 'synced-with-backup': 'Synced + backup',
+  'conflict-skipped': 'Skipped (conflict)', error: 'Error'
+};
+let state = null;
+
+function call(fn, ...args) {
+  return new Promise((resolve, reject) => {
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+  });
+}
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  return el;
+}
+function when(iso) {
+  if (!iso) return 'never';
+  const d = new Date(iso), s = (Date.now() - d) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  return d.toLocaleString();
+}
+let toastTimer;
+function toast(msg, isErr) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast' + (isErr ? ' err' : ''); t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, isErr ? 8000 : 4000);
+}
+function errMsg(e) { return (e && e.message ? e.message : String(e)).replace(/^Exception:\s*/, ''); }
+
+async function busy(btn, work) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'Working…';
+  try { await work(); } catch (e) { toast(errMsg(e), true); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+
+function render(s) {
+  state = s;
+  const t = s.trigger;
+  const chip = document.getElementById('autoChip');
+  chip.className = 'chip ' + (t.enabled ? 's-on' : 's-off');
+  chip.textContent = t.enabled ? 'Auto-sync every ' + t.minutes + ' min' : 'Auto-sync off';
+
+  const lr = s.lastRun;
+  document.getElementById('lrAt').textContent = lr ? when(lr.at) : 'never';
+  document.getElementById('lrSynced').textContent = lr ? lr.synced : '–';
+  document.getElementById('lrCreated').textContent = lr ? lr.created : '–';
+  document.getElementById('lrConf').textContent = lr ? lr.conflicts : '–';
+  document.getElementById('lrErr').textContent = lr ? lr.errors : '–';
+
+  const box = document.getElementById('pairs');
+  box.replaceChildren();
+  document.getElementById('pairCount').textContent = s.pairs.length ? '· ' + s.pairs.length : '';
+  if (!s.pairs.length) {
+    box.append(h('div', { class: 'empty' },
+      h('strong', {}, 'No pairs yet'), h('br'),
+      'Set a watch folder in Settings, upload a .docx above, or add a pair manually.'));
+  }
+  s.pairs.forEach(p => box.append(pairCard(p)));
+
+  const st = s.settings;
+  document.getElementById('watchFolder').value = st.watchFolderId || '';
+  document.getElementById('targetFolder').value = st.targetFolderId || '';
+  document.getElementById('watchName').textContent = s.watchFolderName
+    ? 'Watching: ' + s.watchFolderName : 'Every .docx in this folder gets its own Google Doc.';
+  document.getElementById('targetName').textContent = s.targetFolderName ? 'New docs go to: ' + s.targetFolderName : '';
+  document.querySelectorAll('input[name=policy]').forEach(r => { r.checked = r.value === st.conflictPolicy; });
+  document.getElementById('syncTitle').checked = !!st.syncTitle;
+  document.getElementById('emailOnIssue').checked = !!st.emailOnIssue;
+  document.getElementById('autoOn').checked = t.enabled;
+  document.getElementById('interval').value = String(t.minutes);
+}
+
+function pairCard(p) {
+  const hist = h('div', { class: 'history', hidden: true });
+  const actions = h('div', { class: 'row' });
+
+  const syncBtn = h('button', { onclick: () => busy(syncBtn, async () => {
+    render(await call('syncPairNow', p.id, false)); toast('Checked "' + p.docxName + '".');
+  }) }, 'Sync now');
+  const forceBtn = h('button', { title: 'Overwrite the Google Doc even if nothing changed', onclick: () => busy(forceBtn, async () => {
+    render(await call('syncPairNow', p.id, true)); toast('Force synced "' + p.docxName + '".');
+  }) }, 'Force sync');
+  const histBtn = h('button', { onclick: () => busy(histBtn, async () => {
+    if (!hist.hidden) { hist.hidden = true; return; }
+    const list = await call('getHistory', p.id);
+    hist.replaceChildren(...(list.length ? list.map(e => h('div', {},
+      h('span', { class: 'mono muted' }, new Date(e.at).toLocaleString()),
+      h('span', {}, h('strong', {}, (ACTIONS[e.action] || e.action) + ' '), e.message || '',
+        e.backupUrl ? [' ', h('a', { href: e.backupUrl, target: '_blank', rel: 'noopener' }, 'Open backup')] : '')
+    )) : [h('div', { class: 'muted' }, 'No history yet.')]));
+    hist.hidden = false;
+  }) }, 'History');
+  const removeBtn = h('button', { class: 'danger', onclick: () => {
+    removeBtn.hidden = true;
+    const c = h('span', { class: 'confirm' }, 'Stop syncing? Files stay in Drive.',
+      h('button', { class: 'danger', onclick: () => busy(c.querySelector('button'), async () => {
+        render(await call('removePair', p.id)); toast('Stopped syncing "' + p.docxName + '".');
+      }) }, 'Remove'),
+      h('button', { onclick: () => { c.remove(); removeBtn.hidden = false; } }, 'Cancel'));
+    actions.append(c);
+  } }, 'Remove');
+  actions.append(syncBtn, forceBtn, histBtn, removeBtn);
+
+  return h('div', { class: 'pair' },
+    h('div', { class: 'flow' },
+      h('div', {}, h('span', { class: 'ext' }, 'DOCX'),
+        h('a', { href: p.docxUrl, target: '_blank', rel: 'noopener' }, p.docxName)),
+      h('span', { class: 'arrow', 'aria-hidden': 'true' }, '──▶'),
+      h('div', {}, h('span', { class: 'ext' }, 'GDOC'),
+        p.docUrl ? h('a', { href: p.docUrl, target: '_blank', rel: 'noopener' }, p.docTitle || 'Google Doc')
+                 : h('span', { class: 'muted' }, 'Created on first sync'))),
+    h('div', { class: 'meta' },
+      h('span', { class: 'chip s-' + p.status }, STATUS[p.status] || p.status),
+      h('span', {}, 'Last synced ' + when(p.lastSyncAt)),
+      p.lastDocxMd5 ? h('span', { class: 'mono', title: 'MD5 of the last synced .docx' }, 'md5 ' + p.lastDocxMd5.slice(0, 8)) : null,
+      p.origin === 'watch' ? h('span', {}, 'from watch folder') : null),
+    p.message ? h('div', { class: 'muted', style: 'font-size:13px' }, p.message) : null,
+    actions, hist);
+}
+
+/* Upload */
+const drop = document.getElementById('drop'), fileInput = document.getElementById('file');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) upload(fileInput.files[0]); fileInput.value = ''; });
+
+function upload(file) {
+  if (!/\.docx$/i.test(file.name)) { toast('Choose a .docx file.', true); return; }
+  if (file.size > 40 * 1024 * 1024) { toast('That file is over 40 MB. Put it in the watch folder instead.', true); return; }
+  const strong = drop.querySelector('strong'), label = strong.textContent;
+  strong.textContent = 'Uploading ' + file.name + '…';
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const b64 = reader.result.split(',')[1];
+      const res = await call('uploadDocx', file.name, b64);
+      render(res.state); toast(res.message);
+    } catch (e) { toast(errMsg(e), true); }
+    finally { strong.textContent = label; }
+  };
+  reader.onerror = () => { strong.textContent = label; toast('Could not read that file.', true); };
+  reader.readAsDataURL(file);
+}
+
+/* Forms */
+document.getElementById('runNow').addEventListener('click', e => busy(e.currentTarget, async () => {
+  render(await call('runSyncNow'));
+  const lr = state.lastRun;
+  toast(lr ? `Done: ${lr.synced} synced, ${lr.created} created, ${lr.conflicts} conflicts, ${lr.errors} errors.` : 'Done.');
+}));
+
+document.getElementById('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button');
+  busy(btn, async () => {
+    render(await call('addPair',
+      document.getElementById('addDocx').value,
+      document.getElementById('addDoc').value,
+      document.getElementById('addFolder').value));
+    e.target.reset(); toast('Pair added and synced.');
+  });
+});
+
+document.getElementById('setForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type=submit]');
+  busy(btn, async () => {
+    const policy = (document.querySelector('input[name=policy]:checked') || {}).value || 'backup';
+    await call('saveSettings', {
+      watchFolder: document.getElementById('watchFolder').value,
+      targetFolder: document.getElementById('targetFolder').value,
+      conflictPolicy: policy,
+      syncTitle: document.getElementById('syncTitle').checked,
+      emailOnIssue: document.getElementById('emailOnIssue').checked
+    });
+    render(await call('setTrigger', document.getElementById('autoOn').checked, Number(document.getElementById('interval').value)));
+    toast('Settings saved.');
+  });
+});
+
+call('getState').then(render).catch(e => {
+  document.getElementById('pairs').replaceChildren(h('div', { class: 'empty' }, 'Could not load: ' + errMsg(e)));
+});
+</script>
+</body>
+</html>
